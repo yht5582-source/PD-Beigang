@@ -112,7 +112,50 @@ $('prescription').addEventListener('change',e=>{const el=e.target;if(!rx)return;
 $('note').addEventListener('input',()=>{$('reviewed').checked=false;});
 $('copy').addEventListener('click',async()=>{const text=report();if(!text)return;try{await navigator.clipboard.writeText(text);$('exportStatus').textContent='已複製會診文字。';}catch{$('exportStatus').textContent='瀏覽器未允許複製，請改用下載文字。';}});
 $('download').addEventListener('click',()=>{const text=report();if(!text)return;const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='PD-consultation.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
-$('print').addEventListener('click',()=>{const text=report();if(!text)return;$('printReport').innerHTML=`<h1>腹膜透析處方評估</h1><pre>${esc(text)}</pre>`;window.print();});
+function paperRenderLines(node,text,kind){
+  const lines=text.split(/\r?\n/);
+  const fragment=document.createDocumentFragment();
+  const headings={
+    pd:/^(?:處方|治療目標|評估與追蹤|追蹤|安全核對|處方摘要|產品盤點)[：:]$/,
+    nirs:/^治療後複評[：:]$/,
+    incremental:/^(?:輸入資料|判斷依據|下一步)[：:]$/,
+    tpn:/^[一二三四五六七八九十]+、/
+  };
+  const isKey={
+    pd:/^(?:優先模式|平均腎臟清除率|實測總 weekly Kt\/V|初始處方)[：:]|^實測總 weekly Kt\/V[：:]/,
+    nirs:/^(?:參考目標 SpO₂|P\/F)[：:]/,
+    incremental:/^$/,
+    tpn:/^(?:合計約|總熱量約)/
+  };
+  const isDecision=/^(?:優先模式|結論|評估)[：:]/;
+  const isWarning=/^(?:【示範個案|警示|待補|未經|本工具未經|本試算供|門檻屬|尚無 PET|尚無腹膜)/;
+  const plain=[];
+  function line(text, cls){
+    const span=document.createElement('span');
+    span.className=cls||'paper-line';
+    span.textContent=text;
+    fragment.append(span);
+  }
+  const keys=[];
+  lines.forEach((content,i)=>{
+    if((kind==='pd'&&/^優先模式[：:]|^理由[：:]/.test(content))||
+       (kind==='nirs'&&/^(?:評估|參考目標 SpO₂|P\/F|待補)[：:]/.test(content))){
+      keys.push(content);
+    } else plain.push([content,i]);
+  });
+  const keyClass=x=>isDecision.test(x)?'paper-decision':isWarning.test(x)?'paper-warning':isKey[kind].test(x)?'paper-key':'paper-line';
+  for(const [content,i] of plain){
+    if(i===0&&content.trim())line(content,'paper-title');
+    else if(content==='')fragment.append(document.createTextNode('\n'));
+    else if(headings[kind].test(content.trim()))line(content,'paper-section-title');
+    else if(i<=2&&(/^(?:日期[：:]|\d{4})/.test(content)||/台北時間/.test(content)))line(content,'paper-meta');
+    else line(content,keyClass(content));
+    if(i===2)for(const k of keys)line(k,keyClass(k));
+  }
+  if(lines.length<=2)for(const k of keys)line(k,keyClass(k));
+  node.replaceChildren(fragment);
+}
+$('print').addEventListener('click',()=>{const text=report();if(!text)return;const out=document.createElement('pre');paperRenderLines(out,text,'pd');$('printReport').replaceChildren(out);window.print();});
 function clear(){$('clearanceResult').innerHTML='';$('prevRecord').innerHTML='';markMissing([]);document.querySelectorAll('.inputs input').forEach(el=>{if(el.type==='checkbox')el.checked=false;else el.value='';});document.querySelectorAll('.inputs select').forEach(el=>el.selectedIndex=0);$('note').value='';isDemo=false;symptomControls();setStage('initial');timing();}
 $('reset').addEventListener('click',()=>{if(unsaved&&!confirm('處置紀錄尚未儲存成檔案，清空後將遺失。確定清空？'))return;clear();history=[];unsaved=false;renderHistory();$('fileStatus').hidden=true;});
 $('demo').addEventListener('click',()=>{clear();isDemo=true;const vals={patient:'DEMO-01',intake:1800,otherLoss:500,excessFluid:2,correctionDays:7,dialysateCollection:'valid',age:65,height:165,weight:62,serumCr:7.8,egfr:6.5,ccr:5,kru:3,collection:'valid',renalStability:'stable',target:60,urine:600,volume:'overload',access:'healed',preference:'APD',apdReady:'yes',capdReady:'yes',sleep:8,potassium:4.6,bicarb:23,bun:55,albumin:3.5,ca:9.2,phos:4.8,renalKtv:0.6,pdKtv:1.3,fill:2000,calcium:'low',currentMode:'CAPD',uf:400,currentFill:2000,currentCycles:4,adherence:'good',petDate:new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Taipei'}),petConcentration:'2.5',petIn:2000,petOut:2080,dp:0.86,crCorrection:'yes',g0:2200,g4:450};for(const [key,value]of Object.entries(vals))$(key).value=value;$('sym-none').checked=true;symptomControls();$('icoSafe').checked=true;setStage('pet');evaluate();if(rx&&rx.mode==='APD'){rx.fillDrain=25;rx.initialDrain=15;rx.lastFillTime=10;rx.prime=500;renderRx();refreshRx();}});
