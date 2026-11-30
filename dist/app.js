@@ -145,14 +145,14 @@ function paperRenderLines(node,text,kind){
   });
   const keyClass=x=>isDecision.test(x)?'paper-decision':isWarning.test(x)?'paper-warning':isKey[kind].test(x)?'paper-key':'paper-line';
   for(const [content,i] of plain){
-    if(i===0&&content.trim())line(content,'paper-title');
+    if(i===0&&content.trim())line(content+(lines.some(x=>/虛構教學病例|【示範個案，非真實病人】/.test(x))?'｜示範資料':''),'paper-title');
     else if(content==='')fragment.append(document.createTextNode('\n'));
     else if(headings[kind].test(content.trim()))line(content,'paper-section-title');
     else if(i<=2&&(/^(?:日期[：:]|\d{4})/.test(content)||/台北時間/.test(content)))line(content,'paper-meta');
     else line(content,keyClass(content));
-    if(i===2)for(const k of keys)line(k,keyClass(k));
+    if(i===0)for(const k of keys)line(k,keyClass(k));
   }
-  if(lines.length<=2)for(const k of keys)line(k,keyClass(k));
+  if(!plain.some(([,i])=>i===0))for(const k of keys)line(k,keyClass(k));
   node.replaceChildren(fragment);
 }
 $('print').addEventListener('click',()=>{const text=report();if(!text)return;const out=document.createElement('pre');paperRenderLines(out,text,'pd');$('printReport').replaceChildren(out);window.print();});
